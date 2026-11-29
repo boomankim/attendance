@@ -214,11 +214,11 @@ tr.open td{background:#fffbeb}
         <div class="row">
           <select id="lvEmp"></select>
           <input type="date" id="lvFrom"> ~ <input type="date" id="lvTo">
-          <select id="lvType"><option value="AL">연차</option><option value="UL">무급휴가</option><option value="SL">병가</option><option value="OT">기타</option></select>
+          <select id="lvType"><option value="AL">연차</option><option value="ALC">연차 (서류상 · 캐쉬근무)</option><option value="UL">무급휴가</option><option value="SL">병가</option><option value="OT">기타</option></select>
           <input type="text" id="lvNote" placeholder="메모" style="width:160px">
           <button class="btn" id="lvBtn" onclick="addLeave()">등록</button><button class="btn gray hidden" id="lvCancel" onclick="cancelEditLeave()">수정 취소</button>
         </div>
-        <p class="muted">직원이 태블릿에서 신청한 휴가는 "신청중"으로 올라오며 승인해야 확정됩니다(급여 계산·태블릿 표시는 승인된 휴가만 반영). 휴가 기간에는 태블릿에 "휴가중"으로 표시되고, 급여 시트에서 해당 날짜는 근무 0시간·"휴가"로 표시됩니다. 휴가 주에는 세금신고액만 통장으로 지급되고 캐쉬는 없습니다.</p>
+        <p class="muted">직원이 태블릿에서 신청한 휴가는 "신청중"으로 올라오며 승인해야 확정됩니다(급여 계산·태블릿 표시는 승인된 휴가만 반영). 휴가 기간에는 태블릿에 "휴가중"으로 표시되고, <b>"연차 (서류상 · 캐쉬근무)"</b>는 서류상으로만 연차 처리하고 실제로는 출근하는 경우용 — 태블릿은 평소처럼 출퇴근을 찍고, 직원관리 앱에서 신고는 연차 급여로·그날 실근무는 전액 캐쉬로 계산됩니다. 급여 시트에서 해당 날짜는 근무 0시간·"휴가"로 표시됩니다. 휴가 주에는 세금신고액만 통장으로 지급되고 캐쉬는 없습니다.</p>
       </div>
       <div class="card">
         <div class="row" style="justify-content:space-between"><h3 style="margin:0">휴가 목록</h3><div class="row" style="margin:0"><label class="muted"><input type="checkbox" id="lvPast" onchange="renderLeave()"> 지난 휴가도 보기</label><div class="subtabs"><button class="on" data-co="" onclick="setLeaveCo(this)">전체</button><button data-co="ATM" onclick="setLeaveCo(this)">ATM</button><button data-co="MW" onclick="setLeaveCo(this)">고기마을</button></div></div></div>
@@ -334,7 +334,7 @@ tr.open td{background:#fffbeb}
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCsrsbrCeWyc9AU5en8vP9NkSwYN3xwNAA", databaseURL:"https://atm-order-system-default-rtdb.asia-southeast1.firebasedatabase.app", projectId:"atm-order-system", storageBucket:"atm-order-system.firebasestorage.app", messagingSenderId:"356675041494", appId:"1:356675041494:web:cb492963627ec620d3f177" }; // 예: { apiKey:"...", authDomain:"...", databaseURL:"...", projectId:"...", storageBucket:"...", messagingSenderId:"...", appId:"..." }
 const DB_ROOT = 'attendance_db';
 const DEFAULT_PW = '1234';
-const APP_VER = 'v2026.11.08b';
+const APP_VER = 'v2026.11.30b';
 /* 시간 표기: 소수점 시간 → '9시간 58분' (계산은 그대로 소수점) */
 function hm(h){ h=+h||0; if(!h) return ''; const sign=h<0?'−':''; h=Math.abs(h); let H=Math.floor(h), M=Math.round((h-H)*60); if(M===60){H++;M=0;} return sign+H+':'+String(M).padStart(2,'0'); }   /* 11.28h → 11:17 */
 /* 24시간제 시:분 선택 (브라우저 time 입력의 오전/오후 표기 대신) */
@@ -404,7 +404,7 @@ function openRec(empId){
   for(const d in S.records) for(const id in S.records[d]){const r=S.records[d][id]; if(r.empId===empId&&r.hours==null&&!r.out&&!r.satFlat){ if(!best||d>best.date||(d===best.date&&r.in>best.in)) best={date:d,id,...r}; }}
   return best;
 }
-const LTYPE={AL:'연차',UL:'무급휴가',SL:'병가',OT:'기타'};
+const LTYPE={AL:'연차',ALC:'연차(캐쉬근무)',UL:'무급휴가',SL:'병가',OT:'기타'};   /* ALC: 서류상 연차 — 태블릿 출퇴근 정상 기록, 직원관리에서 신고=연차급여·실근무=캐쉬 */
 function leaveOn(date,empId){ for(const id in (S.leaves||{})){ const l=S.leaves[id]; if(l.empId===empId&&l.status!=='req'&&date>=l.start&&date<=l.end) return {id,...l}; } return null; }
 function myLeaves(empId){ const t=todayStr(); return Object.entries(S.leaves||{}).map(([id,l])=>({id,...l})).filter(l=>l.empId===empId&&l.end>=t).sort((a,b)=>a.start.localeCompare(b.start)); }
 function hoursOn(date,empId){ let h=0,open=false; Object.values(S.records[date]||{}).filter(r=>r.empId===empId).forEach(r=>{const x=calcHours(r); if(x==null) open=true; else h+=x;}); return {h,open}; }
@@ -465,7 +465,7 @@ function renderKiosk(){
   if(!emps.length){ g.innerHTML='<div class="k-empty">'+coName(kioskCo())+' 직원이 없습니다.<br>관리자 → 직원 관리에서 추가하거나, 설정에서 이 기기의 회사를 확인하세요.</div>'; document.getElementById('kInCount').textContent=''; return; }
   g.innerHTML=emps.map(e=>{
     const o=openRec(e.id); let cls='',st='출근 전'; const lv=leaveOn(today,e.id);
-    if(lv){cls='off';st='휴가중 ~'+lv.end.slice(5).replace('-','/');}
+    if(lv&&lv.type!=='ALC'){cls='off';st='휴가중 ~'+lv.end.slice(5).replace('-','/');}   /* 서류상 연차(캐쉬근무)는 평소처럼 출퇴근 */
     else if(o&&o.date===today){cls='in';st='출근 '+o.in+' · 근무중';inCount++;}
     else if(o){cls='warn';st=o.date.slice(5).replace('-','/')+' 퇴근 미기록';}
     else { const sf=Object.values(S.records[today]||{}).find(r=>r.empId===e.id&&r.satFlat); if(sf){cls='done';st='토요일 출근 '+sf.in+' ✓';} else { const t=Object.values(S.records[today]||{}).filter(r=>r.empId===e.id&&r.out).sort((a,b)=>b.out.localeCompare(a.out))[0]; if(t){st='퇴근 '+t.out;} } }
@@ -615,7 +615,7 @@ function fillEmpSelects(){
 }
 function rowHtml(r,showDate){
   const h=calcHours(r); const b=calcBreak(r); const manual=r.hours!=null;
-  return `<tr class="${(!manual&&!r.out&&!r.satFlat)?'open':''}">${showDate?`<td>${r.date} (${DOW[parseDate(r.date).getDay()]})</td>`:''}<td>${esc(empName(r.empId))}</td><td><span class="tag ${empCo(r.empId)}">${coName(empCo(r.empId))}</span></td><td>${manual?'<span class="muted">수동입력</span>':r.in}${(r.site&&r.site!==empCo(r.empId))?' <span class="tag MW" style="font-size:10px">'+coName(r.site)+'</span>':''}</td><td>${manual?'':(r.satFlat?'<span class="muted">일당(퇴근 없음)</span>':(r.out||'<span class="warn-txt">미기록</span>'))}</td><td class="num">${manual?'':b+(r.breakAuto===false?'*':'')}</td><td class="num">${h==null?'-':hm(h)}</td>${showDate?`<td class="muted">${esc(r.note||'')}${r.edited?' ✎':''}</td>`:''}<td><button class="btn gray sm" onclick="openEdit('${r.date}','${r.id}')">수정</button></td></tr>`;
+  return `<tr class="${(!manual&&!r.out&&!r.satFlat)?'open':''}">${showDate?`<td>${r.date} (${DOW[parseDate(r.date).getDay()]})</td>`:''}<td>${esc(empName(r.empId))}</td><td><span class="tag ${r.site||empCo(r.empId)}">${coName(r.site||empCo(r.empId))}</span>${(r.site&&r.site!==empCo(r.empId))?' <span class="tag '+empCo(r.empId)+'" style="font-size:10px">'+coName(empCo(r.empId))+' 소속</span>':''}</td><td>${manual?'<span class="muted">수동입력</span>':r.in}</td><td>${manual?'':(r.satFlat?'<span class="muted">일당(퇴근 없음)</span>':(r.out||'<span class="warn-txt">미기록</span>'))}</td><td class="num">${manual?'':b+(r.breakAuto===false?'*':'')}</td><td class="num">${h==null?'-':hm(h)}</td>${showDate?`<td class="muted">${esc(r.note||'')}${r.edited?' ✎':''}</td>`:''}<td><button class="btn gray sm" onclick="openEdit('${r.date}','${r.id}')">수정</button></td></tr>`;
 }
 let todayCo='';
 function setTodayCo(btn){ todayCo=btn.dataset.co; btn.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn)); renderToday(); }
