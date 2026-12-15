@@ -326,6 +326,7 @@ tr.open td{background:#fffbeb}
 
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script>
 /* =========================================================
    설정: Firebase config를 여기에 넣으면 모든 기기에서 바로 동작.
@@ -334,7 +335,7 @@ tr.open td{background:#fffbeb}
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCsrsbrCeWyc9AU5en8vP9NkSwYN3xwNAA", databaseURL:"https://atm-order-system-default-rtdb.asia-southeast1.firebasedatabase.app", projectId:"atm-order-system", storageBucket:"atm-order-system.firebasestorage.app", messagingSenderId:"356675041494", appId:"1:356675041494:web:cb492963627ec620d3f177" }; // 예: { apiKey:"...", authDomain:"...", databaseURL:"...", projectId:"...", storageBucket:"...", messagingSenderId:"...", appId:"..." }
 const DB_ROOT = 'attendance_db';
 const DEFAULT_PW = '1234';
-const APP_VER = 'v2026.12.01a';
+const APP_VER = 'v2026.12.15a';
 /* 시간 표기: 소수점 시간 → '9시간 58분' (계산은 그대로 소수점) */
 function hm(h){ h=+h||0; if(!h) return ''; const sign=h<0?'−':''; h=Math.abs(h); let H=Math.floor(h), M=Math.round((h-H)*60); if(M===60){H++;M=0;} return sign+H+':'+String(M).padStart(2,'0'); }   /* 11.28h → 11:17 */
 /* 24시간제 시:분 선택 (브라우저 time 입력의 오전/오후 표기 대신) */
@@ -419,6 +420,52 @@ function shiftPeriod(n){ periodRange(); curPeriod=addDays(curPeriod,14*n); rende
 function syncPeriodInputs(){ const [f,t]=periodRange(); ['pFrom'].forEach(i=>document.getElementById(i).value=f); document.getElementById('pTo').value=t; }
 
 /* ---------- persistence ---------- */
+// ⭐ (2026-12-15) 보안 잠금 1단계 · 익명 로그인 (데이터베이스 출입증) — 오더 시스템 v427 과 같은 방식
+//   출입증을 먼저 받고 → 서버 데이터 읽기 시작 · 늦거나 실패해도 8초 뒤엔 지금처럼 시작 (1단계는 규칙 안 바꿈)
+window._atmAuth = { state: 'wait', uid: null, err: null, ms: null };
+function _atmAuthStart() {
+  return new Promise(function(res) {
+    const t0 = Date.now(); let done = false;
+    const fin = function(st) { if (done) return; done = true; window._atmAuth.state = st; window._atmAuth.ms = Date.now() - t0; res(st); };
+    if (typeof firebase === 'undefined' || typeof firebase.auth !== 'function' || !firebase.apps || !firebase.apps.length) { window._atmAuth.err = 'no-auth-sdk'; fin('none'); return; }
+    setTimeout(function() { fin('timeout'); }, 8000);
+    try {
+      firebase.auth().onAuthStateChanged(function(u) {
+        if (u) { window._atmAuth.uid = u.uid; if (done && window._atmAuth.state !== 'ok') window._atmAuth.state = 'ok-late'; fin('ok'); return; }
+        firebase.auth().signInAnonymously().catch(function(e) { window._atmAuth.err = String((e && (e.code || e.message)) || 'fail'); fin('fail'); });
+      });
+    } catch (e) { window._atmAuth.err = String((e && e.message) || e); fin('fail'); }
+  });
+}
+window._atmAuthReady = Promise.resolve('none');
+// 출석부 (잠그기 전 확인용) · atm_auth_check/<앱>/<기기>
+function _atmAuthCheckIn(app, ver) {
+  try {
+    if (typeof firebase === 'undefined' || !firebase.apps || !firebase.apps.length) return;
+    const a = window._atmAuth || {};
+    let tag = null, name = null;
+    try { tag = localStorage.getItem('atm_device_tag'); name = localStorage.getItem('atm_device_name'); } catch(_){}
+    if (!tag) { try { tag = localStorage.getItem('atm_auth_dev'); if (!tag) { tag = 'DEV-' + Math.random().toString(36).slice(2, 7).toUpperCase(); localStorage.setItem('atm_auth_dev', tag); } } catch(_) { tag = 'unknown'; } }
+    const rec = { app: app, v: String(ver), auth: String(a.state || ''), ms: (a.ms == null ? null : a.ms), err: a.err || null, uid: a.uid || null,
+      name: name || null, ua: String((navigator && navigator.userAgent) || '').slice(0, 120), at: new Date().toISOString() };
+    firebase.database().ref('atm_auth_check/' + app + '/' + String(tag).replace(/[.#$\[\]\/]/g, '_')).set(rec).catch(function(){});
+  } catch(_){}
+}
+// 서버가 접속을 거절했을 때 · 저장 멈춤(옛 내용으로 덮어쓰기 방지) + 눌러서 새로고침 안내
+function _atmPermDenied(err) {
+  try {
+    console.warn('[잠금] 데이터 접속 거절:', err && (err.code || err.message));
+    window._atmBlockSave = true;
+    if (document.getElementById('atmPermBanner')) return;
+    const b = document.createElement('div');
+    b.id = 'atmPermBanner';
+    b.style.cssText = 'position:fixed; left:50%; top:12px; transform:translateX(-50%); z-index:99999; background:#C62828; color:#fff; padding:10px 16px; border-radius:12px; font-weight:800; font-size:14px; box-shadow:0 4px 14px rgba(0,0,0,.3); cursor:pointer; text-align:center;';
+    b.innerHTML = '⚠ 서버 연결이 끊겼습니다 — 눌러서 새로고침<br><span style="font-weight:600; font-size:12px;">Connection lost — tap to reload</span>';
+    b.onclick = function() { location.reload(); };
+    (document.body || document.documentElement).appendChild(b);
+  } catch(_){}
+}
+
 function ref(p){return db.ref(DB_ROOT+(p?'/'+p:''));}
 function dbWrite(path,val){
   if(db){ ref(path).set(val).catch(e=>{console.error(e);toast('저장 오류: '+e.message)}); }
@@ -433,7 +480,11 @@ function initFirebase(){
   if(!cfg){ setConn(false,'Firebase 미설정 · 이 기기에만 저장 중'); rerender(); return; }
   try{
     firebase.initializeApp(cfg); db=firebase.database();
-    ref().on('value',snap=>{ const v=snap.val()||{}; S={employees:v.employees||{},records:v.records||{},leaves:v.leaves||{},settings:{...S.settings,...(v.settings||{})}}; LS.set('att_cache',S); rerender(); });
+    window._atmAuthReady=_atmAuthStart();   // (2026-12-15) 출입증 받은 뒤 서버 연결
+    window._atmAuthReady.then(()=>{
+      ref().on('value',snap=>{ const v=snap.val()||{}; S={employees:v.employees||{},records:v.records||{},leaves:v.leaves||{},settings:{...S.settings,...(v.settings||{})}}; LS.set('att_cache',S); rerender(); }, _atmPermDenied);
+      setTimeout(()=>_atmAuthCheckIn('attendance', APP_VER), 3000);
+    });
     db.ref('.info/connected').on('value',s=>{ online=!!s.val(); setConn(online, online?'서버 연결됨':'오프라인 · 연결되면 자동 저장'); });
   }catch(e){ setConn(false,'Firebase 설정 오류: '+e.message); }
 }
