@@ -141,7 +141,7 @@ tr.open td{background:#fffbeb}
 <!-- ===================== KIOSK ===================== -->
 <div id="kiosk">
   <div class="k-head">
-    <div class="brand" id="kBrand"><span class="logo">🕘</span> 출퇴근 기록<small>STAFF CLOCK IN / OUT · <span id="kSite" class="site-chip"></span></small></div>
+    <div class="brand" id="kBrand"><span class="logo">🕘</span> 출퇴근 기록 <span class="muted" style="font-size:12px;font-weight:400" id="kVerH"></span><small>STAFF CLOCK IN / OUT · <span id="kSite" class="site-chip"></span></small></div>
     <div class="clock"><div class="time" id="kClockT">--:--</div><div class="date" id="kClockD"></div></div>
   </div>
   <div class="k-status"><span class="dot" id="kDot"></span><span id="kConn">연결 확인 중…</span><span style="margin-left:auto" id="kInCount"></span></div>
@@ -336,7 +336,7 @@ tr.open td{background:#fffbeb}
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCsrsbrCeWyc9AU5en8vP9NkSwYN3xwNAA", databaseURL:"https://atm-order-system-default-rtdb.asia-southeast1.firebasedatabase.app", projectId:"atm-order-system", storageBucket:"atm-order-system.firebasestorage.app", messagingSenderId:"356675041494", appId:"1:356675041494:web:cb492963627ec620d3f177" }; // 예: { apiKey:"...", authDomain:"...", databaseURL:"...", projectId:"...", storageBucket:"...", messagingSenderId:"...", appId:"..." }
 const DB_ROOT = 'attendance_db';
 const DEFAULT_PW = '1234';
-const APP_VER = 'v2026.12.26a';
+const APP_VER = 'v2026.12.26b';
 /* 시간 표기: 소수점 시간 → '9시간 58분' (계산은 그대로 소수점) */
 function hm(h){ h=+h||0; if(!h) return ''; const sign=h<0?'−':''; h=Math.abs(h); let H=Math.floor(h), M=Math.round((h-H)*60); if(M===60){H++;M=0;} return sign+H+':'+String(M).padStart(2,'0'); }   /* 11.28h → 11:17 */
 /* 24시간제 시:분 선택 (브라우저 time 입력의 오전/오후 표기 대신) */
@@ -888,7 +888,7 @@ async function backupAll(){ const name=`출퇴근_백업_${todayStr()}.json`, da
 function restoreAll(inp){ const f=inp.files[0]; if(!f)return; const rd=new FileReader(); rd.onload=()=>{ try{ const v=JSON.parse(rd.result); if(!v.employees||!v.records) throw 0; if(!confirm('현재 데이터를 백업 파일로 덮어씁니다. 계속할까요?'))return; if(db) ref().set(v); S=v; LS.set('att_cache',S); rerender(); toast('복원 완료'); }catch(e){toast('올바른 백업 파일이 아닙니다');} }; rd.readAsText(f); inp.value=''; }
 
 /* ---------- boot ---------- */
-document.getElementById('aVer').textContent=APP_VER; document.getElementById('kVer').textContent=APP_VER;
+document.getElementById('aVer').textContent=APP_VER; document.getElementById('kVer').textContent=APP_VER; document.getElementById('kVerH').textContent=APP_VER;
 initFirebase(); route(); renderKiosk();
 /* 화면 꺼짐 방지 (Screen Wake Lock) — 앱이 보이는 동안 태블릿 화면 유지, 첫 터치 후 활성화 */
 let wakeLock=null;
