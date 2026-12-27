@@ -336,7 +336,7 @@ tr.open td{background:#fffbeb}
 const FIREBASE_CONFIG = { apiKey:"AIzaSyCsrsbrCeWyc9AU5en8vP9NkSwYN3xwNAA", databaseURL:"https://atm-order-system-default-rtdb.asia-southeast1.firebasedatabase.app", projectId:"atm-order-system", storageBucket:"atm-order-system.firebasestorage.app", messagingSenderId:"356675041494", appId:"1:356675041494:web:cb492963627ec620d3f177" }; // 예: { apiKey:"...", authDomain:"...", databaseURL:"...", projectId:"...", storageBucket:"...", messagingSenderId:"...", appId:"..." }
 const DB_ROOT = 'attendance_db';
 const DEFAULT_PW = '1234';
-const APP_VER = 'v2026.12.26b';
+const APP_VER = 'v2026.12.28a';
 /* 시간 표기: 소수점 시간 → '9시간 58분' (계산은 그대로 소수점) */
 function hm(h){ h=+h||0; if(!h) return ''; const sign=h<0?'−':''; h=Math.abs(h); let H=Math.floor(h), M=Math.round((h-H)*60); if(M===60){H++;M=0;} return sign+H+':'+String(M).padStart(2,'0'); }   /* 11.28h → 11:17 */
 /* 24시간제 시:분 선택 (브라우저 time 입력의 오전/오후 표기 대신) */
@@ -699,8 +699,9 @@ function renderWeek(){
 function setWeekNote(from,empId,v){ dbWrite('weekNotes/'+from+'_'+empId,v.trim()||null); }
 function printWeek(){ document.body.classList.add('print-week'); const done=()=>{document.body.classList.remove('print-week');window.removeEventListener('afterprint',done);}; window.addEventListener('afterprint',done); window.print(); }
 function fillEmpSelects(){
-  const emps=sortedEmps(false); const opts=emps.map(e=>`<option value="${e.id}">${esc(e.name)} (${coName(e.company)})</option>`).join('');
-  const r=document.getElementById('rEmp'); const v=r.value; r.innerHTML='<option value="">전체 직원</option>'+opts; r.value=v;
+  const mk=L=>L.map(e=>`<option value="${e.id}">${esc(e.name)} (${coName(e.company)})</option>`).join('');
+  const emps=sortedEmps(false); const opts=mk(emps);
+  const r=document.getElementById('rEmp'); const v=r.value; r.innerHTML='<option value="">전체 직원</option>'+mk(sortedEmps(true)); r.value=v; if(r.value!==v) r.value='';   /* 조회 직원: 현재 근무자(활성)만 */
   document.getElementById('edEmp').innerHTML=opts;
   const lv=document.getElementById('lvEmp'); const lvv=lv.value; lv.innerHTML=sortedEmps(true).map(e=>`<option value="${e.id}">${esc(e.name)} (${coName(e.company)})</option>`).join(''); if(lvv) lv.value=lvv;
 }
